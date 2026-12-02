@@ -3282,6 +3282,7 @@ function seedHgQuiz(){
       b.items.forEach(function(x){ QUESTIONS.push(JSON.parse(JSON.stringify(x))); });
       added+=b.items.length; names.push(b.bank);
     });
+    QUESTIONS=dedupeQs(QUESTIONS);
     if(added){ save(); if(typeof toast==='function'){
       var nm=names.length>3 ? (names.slice(0,2).join('、')+' 等 '+names.length+' 套') : names.join('、');
       toast('已导入内置题库：'+nm+'（共 '+added+' 题）');
@@ -3340,6 +3341,17 @@ let favs={};        // qid -&gt; true
 let settings={dark:false,sound:true};
 function normSubj(s){ return (s&amp;&amp;String(s).trim())||'未分类'; }
 function normBank(s){ return (s&amp;&amp;String(s).trim())||'默认题库'; }
+/* 按 id 去重：云同步分块合并偶尔会把同一批题拼两遍，这里兜底 */
+function dedupeQs(list){
+  const seen=Object.create(null), out=[];
+  (list||[]).forEach(function(q){
+    if(!q) return;
+    if(!q.id){ out.push(q); return; }
+    if(seen[q.id]) return;
+    seen[q.id]=1; out.push(q);
+  });
+  return out;
+}
 function load(){
   try{ PROFILES=JSON.parse(localStorage.getItem(PKEY))||PROFILES; }catch(e){}
   if(!PROFILES||typeof PROFILES!=='object'||!PROFILES.list) PROFILES={current:'default',list:{default:{name:'默认存档',updated:Date.now()}}};
@@ -3350,14 +3362,16 @@ function load(){
   if(raw){
     try{
       const d=JSON.parse(raw);
-      QUESTIONS=d.q||[]; attempts=d.a||[]; wrongSet=d.w||{}; favs=d.f||{};
+      const _rawQ=d.q||[];
+      QUESTIONS=dedupeQs(_rawQ); attempts=d.a||[]; wrongSet=d.w||{}; favs=d.f||{};
+      if(_rawQ.length!==QUESTIONS.length){ window.__qDeduped=_rawQ.length-QUESTIONS.length; try{ save(); }catch(e){} }
       settings=Object.assign({dark:false,sound:true},d.s||{});
     }catch(e){}
   } else {
     const oldQ=localStorage.getItem('kys_q');
     if(oldQ){
       try{
-        QUESTIONS=JSON.parse(oldQ)||[];
+        QUESTIONS=dedupeQs(JSON.parse(oldQ)||[]);
         attempts=JSON.parse(localStorage.getItem('kys_a'))||[];
         wrongSet=JSON.parse(localStorage.getItem('kys_w'))||{};
         settings=Object.assign({dark:false,sound:true},JSON.parse(localStorage.getItem('kys_s'))||{});
@@ -9107,7 +9121,7 @@ function backupRemind(){
  * ================================================== */
 const DEFAULT_GH_OWNER='rosesage12345';
 /* 程序版本：界面上会显示，便于确认设备跑的是不是最新版（浏览器缓存排查用） */
-const APP_BUILD='2026-12-02.54';
+const APP_BUILD='2026-12-02.55';
 /* 出于安全，不再内置令牌：本文件会发布到公网，内置令牌等于把备份仓库的钥匙公开。
    首次使用通过一次性链接（.../#t=令牌）或「数据同步 → 高级」面板填入，只存在本机 localStorage。 */
 const DEFAULT_GH_PAT='';
