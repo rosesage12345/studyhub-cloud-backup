@@ -8421,11 +8421,80 @@ async function renderHeatmap(){
     +'<div class="heat-legend">少 <i style="background:var(--line)"></i><i style="background:#9be3d8"></i><i style="background:#4fc3b4"></i><i style="background:#17a398"></i><i style="background:#0b6e64"></i> 多</div></div>';
 }
 function render(){
+  try{ renderInner(); }
+  catch(e){
+    console.error('总台渲染失败', e);
+    try{ paintFallbackCards(); }catch(_){}
+    hubErrBanner(String((e&&e.message)||e));
+  }
+}
+/* 出错时的降级：至少要能点进三个学习台 */
+function paintFallbackCards(){
+  const box=document.getElementById('cards'); if(!box) return;
+  if(box.innerHTML.trim()) return;   /* 已经画出东西了就不动 */
+  let list=[];
+  try{ list=(typeof APPS!=='undefined'&&APPS)||[]; }catch(e){}
+  if(!list.length){
+    list=[{name:'英语练习台',desc:'单词·句子·拼写·书库·作文',cls:'en'},
+          {name:'刷题台',desc:'题库·错题本·统计',cls:'quiz'},
+          {name:'单词卡学习台',desc:'过卡·背诵过关·词库',cls:'card'}];
+  }
+  box.innerHTML=list.map(function(a,i){
+    return '<div class="card '+(a.cls||'')+'" onclick="go('+i+')"><div class="collar-bar"></div>'
+      +'<h2>'+esc(a.name||'学习台')+'</h2>'
+      +'<div class="desc">'+esc(a.desc||'')+'</div>'
+      +'<div class="go">进入学习台 <span class="arr">→</span></div></div>';
+  }).join('');
+}
+/* 出问题时的横幅：把原因直接摆在屏幕上（手机上也能看、能复制） */
+function hubErrBanner(msg){
+  try{
+    msg=String(msg||'未知错误');
+    if(window._lastHubErr===msg && document.getElementById('hubErrBar')) return;
+    window._lastHubErr=msg;
+    let b=document.getElementById('hubErrBar');
+    if(!b){
+      b=document.createElement('div');
+      b.id='hubErrBar';
+      b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;'
+        +'border-radius:12px;padding:10px 12px;font:13px/1.5 system-ui,-apple-system,"PingFang SC",sans-serif;'
+        +'box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px';
+      b.innerHTML='<div id="hubErrTxt" style="word-break:break-all"></div>'
+        +'<div style="display:flex;gap:8px">'
+        +'<button id="hubErrCopy" style="flex:1;background:#fff;color:#7f1d1d;border:0;border-radius:8px;padding:8px 0;font-weight:700">复制报错</button>'
+        +'<button id="hubErrReload" style="flex:1;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:8px 0;font-weight:700">刷新重试</button>'
+        +'<button id="hubErrClose" style="width:64px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:8px 0">关闭</button>'
+        +'</div>';
+      document.body.appendChild(b);
+      b.querySelector('#hubErrClose').onclick=function(){ b.remove(); };
+      b.querySelector('#hubErrReload').onclick=function(){ location.reload(); };
+      b.querySelector('#hubErrCopy').onclick=function(){
+        const t=msg+' | UA: '+navigator.userAgent+' | 版本: '+(window.APP_BUILD||'');
+        try{ navigator.clipboard.writeText(t).then(function(){ b.querySelector('#hubErrCopy').textContent='已复制'; }); }
+        catch(e){ prompt('复制下面这行发给开发者：', t); }
+      };
+    }
+    const tx=b.querySelector('#hubErrTxt');
+    if(tx) tx.textContent='页面出错了：'+msg;
+  }catch(e){}
+}
+/* 兜住所有未捕获的脚本错误，别让用户只看到半张页面 */
+window.addEventListener('error', function(e){
+  try{
+    const m=(e && e.message) || '脚本错误';
+    hubErrBanner(m + (e && e.lineno ? ('（第 '+e.lineno+' 行）') : ''));
+  }catch(_){}
+}, true);
+window.addEventListener('unhandledrejection', function(e){
+  try{ hubErrBanner('异步错误：'+String((e&&e.reason&&(e.reason.message||e.reason))||'')); }catch(_){}
+});
+
+function renderInner(){
   const data=readData();
   const labels=[data.en.label||(data.en.n+' 个存档'),data.quiz.label||(data.quiz.n+' 个存档'),data.card.label||(data.card.n+' 个存档')];
   const total=data.en.n+data.quiz.n+data.card.n;
-    $('topStat').textContent=total+' 个存档 · 数据在本机';
-  const tb=$('todayBar'); if(tb){ tb.innerHTML=todayHTML(); }
+    try{ $('topStat').textContent=total+' 个存档 · 数据在本机'; }catch(e){}
+  const tb=$('todayBar'); if(tb){ try{ tb.innerHTML=todayHTML(); }catch(e){ console.warn('今日条渲染失败', e); } }
   $('cards').innerHTML=APPS.map((a,i)=>{
     return '<div class="card '+a.cls+'" onclick="go('+i+')"><div class="collar-bar"></div>'
       +'<div class="ic">'+a.icon+'</div>'
@@ -9128,7 +9197,7 @@ function backupRemind(){
  * ================================================== */
 const DEFAULT_GH_OWNER='rosesage12345';
 /* 程序版本：界面上会显示，便于确认设备跑的是不是最新版（浏览器缓存排查用） */
-const APP_BUILD='2026-12-10.58';
+const APP_BUILD='2026-12-13.59';
 /* 出于安全，不再内置令牌：本文件会发布到公网，内置令牌等于把备份仓库的钥匙公开。
    首次使用通过一次性链接（.../#t=令牌）或「数据同步 → 高级」面板填入，只存在本机 localStorage。 */
 const DEFAULT_GH_PAT='';
